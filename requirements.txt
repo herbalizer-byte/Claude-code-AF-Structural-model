@@ -1,0 +1,14 @@
+# WENDI Backend Requirements
+
+# Web3 and blockchain
+web3>=6.0.0
+
+# Database
+psycopg2-binary>=2.9.0
+
+# Testing
+pytest>=7.4.0
+pytest-mock>=3.12.0
+
+# Utilities
+python-dotenv>=1.0.0
