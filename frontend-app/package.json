@@ -1,0 +1,20 @@
+{
+  "name": "wendi-research-network-frontend",
+  "version": "0.1.0",
+  "private": true,
+  "dependencies": {
+    "react": "^18.2.0",
+    "react-dom": "^18.2.0",
+    "axios": "^1.6.0"
+  },
+  "devDependencies": {
+    "@types/react": "^18.2.0",
+    "@types/react-dom": "^18.2.0",
+    "typescript": "^5.0.0"
+  },
+  "scripts": {
+    "start": "echo 'Add build tooling (Vite/CRA) to run dev server'",
+    "build": "echo 'Add build tooling to create production build'",
+    "test": "echo 'Add testing framework'"
+  }
+}
