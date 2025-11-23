@@ -161,7 +161,7 @@ def test_run_job_with_subprocess_mock(monkeypatch):
                 mock_path.side_effect = lambda x: Path(x) if x != logs_dir else logs_dir
 
                 # Mock the __file__ path to point to our temp logs dir
-                with patch('alphafold_integration.scripts.run_alphafold_job.__file__', str(tmpdir / "scripts" / "run_alphafold_job.py")):
+                with patch('alphafold_integration.scripts.run_alphafold_job.__file__', str(Path(tmpdir) / "scripts" / "run_alphafold_job.py")):
                     # Create the mocked script path structure
                     (Path(tmpdir) / "scripts").mkdir(exist_ok=True)
 

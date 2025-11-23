@@ -1,0 +1,10 @@
+# Development dependencies
+pytest>=7.0
+pytest-cov>=3.0
+black>=22.0
+ruff>=0.1.0
+mypy>=1.0
+types-PyYAML
+
+# Runtime dependencies
+pyyaml>=5.4

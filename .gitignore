@@ -43,3 +43,4 @@ alphafold_integration/logs/*.log
 .pytest_cache/
 .coverage
 htmlcov/
+coverage.xml

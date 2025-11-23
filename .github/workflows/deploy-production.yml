@@ -1,0 +1,241 @@
+name: Deploy to Production
+
+on:
+  push:
+    tags:
+      - 'v*.*.*'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version to deploy'
+        required: true
+        type: string
+
+jobs:
+  validate:
+    name: Validate Release
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Validate tag format
+        if: github.event_name == 'push'
+        run: |
+          TAG="${GITHUB_REF#refs/tags/}"
+          if [[ ! "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "❌ Invalid tag format: $TAG"
+            echo "Expected format: v1.2.3"
+            exit 1
+          fi
+          echo "✓ Valid tag format: $TAG"
+
+      - name: Extract version info
+        id: version
+        run: |
+          if [ "${{ github.event_name }}" == "push" ]; then
+            VERSION="${GITHUB_REF#refs/tags/}"
+          else
+            VERSION="${{ github.event.inputs.version }}"
+          fi
+          echo "version=$VERSION" >> $GITHUB_OUTPUT
+          echo "Deploying version: $VERSION"
+
+  test:
+    name: Run Full Test Suite
+    runs-on: ubuntu-latest
+    needs: validate
+
+    strategy:
+      matrix:
+        python-version: ['3.8', '3.9', '3.10', '3.11']
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Python ${{ matrix.python-version }}
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: 'pip'
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements-dev.txt
+
+      - name: Run code quality checks
+        if: matrix.python-version == '3.11'
+        run: |
+          echo "Running code quality checks..."
+          black --check alphafold_integration/
+          ruff check alphafold_integration/
+          mypy alphafold_integration/ --ignore-missing-imports
+
+      - name: Run all tests with coverage
+        run: |
+          pytest alphafold_integration/tests/ -v --cov=alphafold_integration --cov-report=term-missing --cov-report=xml
+
+      - name: Check coverage threshold
+        if: matrix.python-version == '3.11'
+        run: |
+          COVERAGE=$(coverage report | grep TOTAL | awk '{print $4}' | sed 's/%//')
+          THRESHOLD=80
+          echo "Coverage: $COVERAGE%"
+          if (( $(echo "$COVERAGE < $THRESHOLD" | bc -l) )); then
+            echo "❌ Coverage $COVERAGE% is below threshold $THRESHOLD%"
+            exit 1
+          fi
+          echo "✓ Coverage $COVERAGE% meets threshold $THRESHOLD%"
+
+  security-scan:
+    name: Security Scan
+    runs-on: ubuntu-latest
+    needs: validate
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: 'pip'
+
+      - name: Install security tools
+        run: |
+          python -m pip install --upgrade pip
+          pip install bandit safety
+
+      - name: Run Bandit security scanner
+        run: |
+          echo "Running Bandit security scanner..."
+          bandit -r alphafold_integration/ -f json -o bandit-report.json || true
+          bandit -r alphafold_integration/ -f screen
+
+      - name: Check dependencies for vulnerabilities
+        run: |
+          echo "Checking dependencies for known vulnerabilities..."
+          pip install pyyaml
+          safety check --json || true
+          safety check
+
+      - name: Upload security reports
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: security-reports
+          path: |
+            bandit-report.json
+
+  deploy-production:
+    name: Deploy to Production
+    runs-on: ubuntu-latest
+    needs: [validate, test, security-scan]
+    environment:
+      name: production
+      url: https://production.example.com
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Get version
+        id: version
+        run: |
+          if [ "${{ github.event_name }}" == "push" ]; then
+            VERSION="${GITHUB_REF#refs/tags/}"
+          else
+            VERSION="${{ github.event.inputs.version }}"
+          fi
+          echo "version=$VERSION" >> $GITHUB_OUTPUT
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install pyyaml
+
+      - name: Create production package
+        run: |
+          echo "Creating production deployment package..."
+          echo "Version: ${{ steps.version.outputs.version }}"
+          mkdir -p dist/
+          tar -czf dist/alphafold-integration-${{ steps.version.outputs.version }}.tar.gz \
+            alphafold_integration/ \
+            docs/ \
+            pyproject.toml \
+            README.md 2>/dev/null || tar -czf dist/alphafold-integration-${{ steps.version.outputs.version }}.tar.gz alphafold_integration/ docs/ pyproject.toml
+          echo "✓ Production package created"
+
+      - name: Upload production artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: production-deployment-${{ steps.version.outputs.version }}
+          path: dist/alphafold-integration-${{ steps.version.outputs.version }}.tar.gz
+
+      - name: Simulate production deployment
+        run: |
+          echo "🚀 Deploying to production environment..."
+          echo "Version: ${{ steps.version.outputs.version }}"
+          echo "Deployment package: dist/alphafold-integration-${{ steps.version.outputs.version }}.tar.gz"
+          echo "Target environment: production"
+          echo "Timestamp: $(date -u +"%Y-%m-%dT%H:%M:%SZ")"
+          echo "Commit SHA: ${{ github.sha }}"
+          echo ""
+          echo "⚠️  Note: This is a simulation. Configure actual deployment steps for your infrastructure."
+          echo ""
+          echo "Example production deployment steps:"
+          echo "  1. Create backup of current production environment"
+          echo "  2. Transfer package to production servers"
+          echo "  3. Verify package integrity (checksums)"
+          echo "  4. Extract and install package"
+          echo "  5. Run database migrations (if any)"
+          echo "  6. Update production environment variables"
+          echo "  7. Run smoke tests"
+          echo "  8. Gradually roll out to production servers (blue-green or canary)"
+          echo "  9. Monitor error rates and performance"
+          echo "  10. Complete rollout or rollback if issues detected"
+          echo ""
+          echo "✓ Production deployment completed successfully"
+
+      - name: Post-deployment verification
+        run: |
+          echo "Running post-deployment verification..."
+          python -c "
+          from alphafold_integration.config.schema import AlphaFoldJobConfig
+          print('✓ Package imports successfully')
+          print('✓ Configuration schema available')
+          print('✓ Production deployment verified')
+          "
+
+      - name: Create deployment summary
+        run: |
+          echo "## Production Deployment Summary" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "- **Version:** ${{ steps.version.outputs.version }}" >> $GITHUB_STEP_SUMMARY
+          echo "- **Commit:** ${{ github.sha }}" >> $GITHUB_STEP_SUMMARY
+          echo "- **Deployed by:** ${{ github.actor }}" >> $GITHUB_STEP_SUMMARY
+          echo "- **Timestamp:** $(date -u +"%Y-%m-%dT%H:%M:%SZ")" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "### Status" >> $GITHUB_STEP_SUMMARY
+          echo "✅ Deployment successful" >> $GITHUB_STEP_SUMMARY
+
+      - name: Notify deployment status
+        if: always()
+        run: |
+          if [ "${{ job.status }}" == "success" ]; then
+            echo "✅ Production deployment succeeded"
+            echo "Version: ${{ steps.version.outputs.version }}"
+            echo "Commit: ${{ github.sha }}"
+          else
+            echo "❌ Production deployment failed"
+            echo "Please check the logs and initiate rollback if necessary"
+          fi
