@@ -1,0 +1,13 @@
+job_name: example_monomer_run
+sequence_fasta: data/sequences/example.fasta
+output_dir: results/alphafold/example_monomer_run
+model_preset: monomer
+use_gpu: true
+num_recycle: 3
+max_template_date: '2023-01-01'
+db_preset: reduced_dbs
+alphafold_binary: /opt/alphafold/run_alphafold.py
+environment_name: alphafold
+extra_args:
+  max_template_hits: '20'
+  model_random_seed: '42'
